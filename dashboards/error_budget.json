@@ -1,0 +1,85 @@
+{
+  "uid": "error-budget",
+  "title": "Error Budget Tracker",
+  "tags": ["slo", "error-budget"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": { "from": "now-30d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "gauge",
+      "title": "Monthly Error Budget Remaining",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 0.1 },
+              { "color": "yellow", "value": 0.25 },
+              { "color": "green", "value": 0.5 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "slo_error_budget_remaining_ratio",
+          "legendFormat": "Budget"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Error Budget Consumption Over Time",
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 20
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "slo_error_budget_remaining_ratio",
+          "legendFormat": "Budget Remaining"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Burn Rate Windows",
+      "description": "Current burn rate across all measurement windows",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(rate(slo_http_requests_total{status_class=\"5xx\"}[5m])) / sum(rate(slo_http_requests_total[5m])) / 0.001",
+          "legendFormat": "5m"
+        },
+        {
+          "expr": "sum(rate(slo_http_requests_total{status_class=\"5xx\"}[30m])) / sum(rate(slo_http_requests_total[30m])) / 0.001",
+          "legendFormat": "30m"
+        },
+        {
+          "expr": "sum(rate(slo_http_requests_total{status_class=\"5xx\"}[1h])) / sum(rate(slo_http_requests_total[1h])) / 0.001",
+          "legendFormat": "1h"
+        },
+        {
+          "expr": "sum(rate(slo_http_requests_total{status_class=\"5xx\"}[6h])) / sum(rate(slo_http_requests_total[6h])) / 0.001",
+          "legendFormat": "6h"
+        }
+      ]
+    }
+  ]
+}

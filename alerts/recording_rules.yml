@@ -1,0 +1,51 @@
+# Recording rules pre-compute error ratios at multiple time windows.
+# These feed into the multi-window burn rate alert expressions.
+#
+# Naming convention: job:metric:aggregation_window
+# Burn rate = error_ratio / (1 - slo_target)
+# For SLO=99.9%: burn_rate = error_ratio / 0.001
+groups:
+  - name: slo_recording_rules
+    interval: 30s
+    rules:
+      # 5-minute error ratio (short window — detects fast resets)
+      - record: job:slo_http_error_ratio:rate5m
+        expr: |
+          sum(rate(slo_http_requests_total{status_class="5xx"}[5m]))
+          /
+          sum(rate(slo_http_requests_total[5m]))
+
+      # 30-minute error ratio (medium reset window)
+      - record: job:slo_http_error_ratio:rate30m
+        expr: |
+          sum(rate(slo_http_requests_total{status_class="5xx"}[30m]))
+          /
+          sum(rate(slo_http_requests_total[30m]))
+
+      # 1-hour error ratio (fast-burn signal window)
+      - record: job:slo_http_error_ratio:rate1h
+        expr: |
+          sum(rate(slo_http_requests_total{status_class="5xx"}[1h]))
+          /
+          sum(rate(slo_http_requests_total[1h]))
+
+      # 6-hour error ratio (medium-burn signal window)
+      - record: job:slo_http_error_ratio:rate6h
+        expr: |
+          sum(rate(slo_http_requests_total{status_class="5xx"}[6h]))
+          /
+          sum(rate(slo_http_requests_total[6h]))
+
+      # 3-day error ratio (slow-burn signal window)
+      - record: job:slo_http_error_ratio:rate3d
+        expr: |
+          sum(rate(slo_http_requests_total{status_class="5xx"}[3d]))
+          /
+          sum(rate(slo_http_requests_total[3d]))
+
+      # Latency SLI: fraction of requests completing under 300ms
+      - record: job:slo_http_latency_ok_ratio:rate5m
+        expr: |
+          sum(rate(slo_http_request_duration_seconds_bucket{le="0.3"}[5m]))
+          /
+          sum(rate(slo_http_request_duration_seconds_count[5m]))

@@ -1,0 +1,113 @@
+# Multi-window, multi-burn-rate SLO alerting rules for HTTP services.
+#
+# Based on Google SRE Workbook Chapter 5: "Alerting on SLOs"
+# https://sre.google/workbook/alerting-on-slos/
+#
+# Math: For SLO = 99.9% (error budget = 0.1% = 0.001):
+#
+#   Burn rate 14.4 means we're consuming error budget 14.4× faster than baseline.
+#   At burn_rate=14.4 for 1 hour: 14.4 × (1h/720h) × 100% = 2% of monthly budget gone.
+#
+#   Why 720h denominator? 30 days × 24 hours = 720 hours per month.
+#
+#   Detection time comparison:
+#     Threshold-based (e.g., error_rate > 1%): fires after sustained errors
+#     Burn rate 14.4x: fires within 4–5 minutes of fast incident start
+#                      (5m short window confirms the trend)
+#
+# Tier    | Burn rate | Long window | Short window | Budget consumed | React by
+# --------|-----------|-------------|--------------|-----------------|----------
+# CRIT    | 14.4×     | 1h          | 5m           | 2% in 1h        | Page now
+# WARN    | 6×        | 6h          | 30m          | 5% in 6h        | Page
+# INFO    | 3×        | 3d          | 6h           | 10% in 3d       | Ticket
+
+groups:
+  - name: http_slo_burn_rate
+    rules:
+      # ── CRITICAL: Fast burn (14.4×) ────────────────────────────────────────
+      # Both windows must exceed threshold to avoid false positives on spikes.
+      # 5m window resets quickly when the incident resolves.
+      - alert: HTTPSLOFastBurn
+        expr: |
+          (
+            job:slo_http_error_ratio:rate1h > (14.4 * 0.001)
+            and
+            job:slo_http_error_ratio:rate5m > (14.4 * 0.001)
+          )
+        for: 2m
+        labels:
+          severity: critical
+          slo: http_availability
+          team: platform
+        annotations:
+          summary: "HTTP SLO fast burn — {{ $value | humanizePercentage }} error rate"
+          description: |
+            Error rate {{ $value | humanizePercentage }} exceeds the 14.4× burn rate threshold.
+            At this rate, 2% of the monthly error budget will be consumed in 1 hour.
+            Error budget remaining: {{ printf "%.1f" (query "slo_error_budget_remaining_ratio" | first | value | mul 100) }}%.
+          runbook: https://github.com/yutaqqq/slo-burn-rate-alerts/blob/main/docs/runbooks/fast-burn.md
+
+      # ── WARNING: Medium burn (6×) ───────────────────────────────────────────
+      - alert: HTTPSLOMediumBurn
+        expr: |
+          (
+            job:slo_http_error_ratio:rate6h > (6 * 0.001)
+            and
+            job:slo_http_error_ratio:rate30m > (6 * 0.001)
+          )
+        for: 15m
+        labels:
+          severity: warning
+          slo: http_availability
+          team: platform
+        annotations:
+          summary: "HTTP SLO medium burn — {{ $value | humanizePercentage }} error rate (6h window)"
+          description: |
+            Error rate {{ $value | humanizePercentage }} exceeds the 6× burn rate threshold.
+            At this rate, 5% of the monthly error budget will be consumed in 6 hours.
+
+      # ── INFO: Slow burn (3×) ────────────────────────────────────────────────
+      - alert: HTTPSLOSlowBurn
+        expr: |
+          (
+            job:slo_http_error_ratio:rate3d > (3 * 0.001)
+            and
+            job:slo_http_error_ratio:rate6h > (3 * 0.001)
+          )
+        for: 1h
+        labels:
+          severity: info
+          slo: http_availability
+          team: platform
+        annotations:
+          summary: "HTTP SLO slow burn — {{ $value | humanizePercentage }} error rate (3d window)"
+          description: |
+            Error rate {{ $value | humanizePercentage }} exceeds the 3× burn rate threshold.
+            At this rate, 10% of the monthly error budget will be consumed in 3 days.
+            Create a ticket to investigate the root cause.
+
+      # ── ERROR BUDGET: Near exhaustion ──────────────────────────────────────
+      - alert: HTTPSLOErrorBudgetLow
+        expr: slo_error_budget_remaining_ratio < 0.10
+        for: 5m
+        labels:
+          severity: warning
+          slo: http_availability
+        annotations:
+          summary: "HTTP SLO error budget below 10% for the month"
+          description: |
+            Only {{ $value | humanizePercentage }} of the monthly error budget remains.
+            Freeze non-critical deployments and review recent changes.
+
+      # ── LATENCY SLO ────────────────────────────────────────────────────────
+      - alert: HTTPLatencySLOBurn
+        expr: job:slo_http_latency_ok_ratio:rate5m < (1 - (14.4 * 0.001))
+        for: 5m
+        labels:
+          severity: warning
+          slo: http_latency
+        annotations:
+          summary: "HTTP latency SLO burning fast — {{ $value | humanizePercentage }} requests under 300ms"
+          description: |
+            Only {{ $value | humanizePercentage }} of requests complete within 300ms.
+            Latency SLO target: 99.9% of requests under 300ms.

@@ -1,0 +1,119 @@
+{
+  "uid": "slo-overview",
+  "title": "SLO Overview",
+  "tags": ["slo", "reliability"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Error Budget Remaining",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 0.1 },
+              { "color": "green", "value": 0.5 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "slo_error_budget_remaining_ratio",
+          "legendFormat": "Error Budget"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Current Burn Rate",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 6 },
+              { "color": "red", "value": 14.4 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "slo_burn_rate_current",
+          "legendFormat": "Burn Rate"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Error Rate by Route",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "fieldConfig": {
+        "defaults": { "unit": "percentunit" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (route) (rate(slo_http_requests_total{status_class=\"5xx\"}[5m])) / sum by (route) (rate(slo_http_requests_total[5m]))",
+          "legendFormat": "{{ route }}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Request Latency Percentiles",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": {
+        "defaults": { "unit": "s" }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum(rate(slo_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(slo_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p99"
+        },
+        {
+          "expr": "histogram_quantile(0.999, sum(rate(slo_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p99.9"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Multi-Window Burn Rate",
+      "description": "Horizontal lines at 3× (info), 6× (warning), 14.4× (critical) show alert thresholds",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 },
+      "fieldConfig": {
+        "defaults": { "unit": "short" }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(slo_http_requests_total{status_class=\"5xx\"}[1h])) / sum(rate(slo_http_requests_total[1h])) / 0.001",
+          "legendFormat": "1h burn rate"
+        },
+        {
+          "expr": "sum(rate(slo_http_requests_total{status_class=\"5xx\"}[6h])) / sum(rate(slo_http_requests_total[6h])) / 0.001",
+          "legendFormat": "6h burn rate"
+        }
+      ]
+    }
+  ]
+}

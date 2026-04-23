@@ -1,0 +1,31 @@
+# Throughput SLI Configuration Example
+#
+# SLI: The fraction of time the service processes requests above minimum throughput.
+# SLO: Service handles at least 1000 RPS 99.9% of the time.
+# Use case: batch processing, stream consumers, payment processors.
+
+sli:
+  name: throughput
+  description: "Minimum throughput — service processes ≥1000 RPS"
+  service: order-processor
+
+  measurement:
+    metric: slo_http_requests_total
+    expression: |
+      sum(rate(slo_http_requests_total[1m])) >= 1000
+    unit: requests_per_second
+    minimum: 1000
+
+  slo_targets:
+    - target: 0.999
+      window: 30d
+
+  notes: |
+    Throughput SLOs are less common than availability/latency SLOs.
+    They are useful when:
+    - A service must drain a queue within a time bound
+    - A payment processor must handle peak load
+    - A data pipeline must keep up with ingestion rate
+
+    Combine with availability SLO: a service that's "up" but processing 10 RPS
+    instead of 1000 RPS is effectively down for most users.

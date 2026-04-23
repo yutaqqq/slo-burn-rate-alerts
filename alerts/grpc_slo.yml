@@ -1,0 +1,60 @@
+# SLO alerting rules for gRPC services.
+# Uses gRPC status codes: OK=0, all others counted as errors.
+# Metrics follow the grpc_server_handled_total convention from
+# github.com/grpc-ecosystem/go-grpc-prometheus.
+groups:
+  - name: grpc_slo_burn_rate
+    rules:
+      # Recording rules for gRPC error ratios
+      - record: job:grpc_error_ratio:rate5m
+        expr: |
+          sum(rate(grpc_server_handled_total{grpc_code!="OK"}[5m]))
+          /
+          sum(rate(grpc_server_handled_total[5m]))
+
+      - record: job:grpc_error_ratio:rate1h
+        expr: |
+          sum(rate(grpc_server_handled_total{grpc_code!="OK"}[1h]))
+          /
+          sum(rate(grpc_server_handled_total[1h]))
+
+      - record: job:grpc_error_ratio:rate6h
+        expr: |
+          sum(rate(grpc_server_handled_total{grpc_code!="OK"}[6h]))
+          /
+          sum(rate(grpc_server_handled_total[6h]))
+
+      # Fast burn alert for gRPC
+      - alert: GRPCSLOFastBurn
+        expr: |
+          (
+            job:grpc_error_ratio:rate1h > (14.4 * 0.001)
+            and
+            job:grpc_error_ratio:rate5m > (14.4 * 0.001)
+          )
+        for: 2m
+        labels:
+          severity: critical
+          slo: grpc_availability
+          team: platform
+        annotations:
+          summary: "gRPC SLO fast burn — {{ $value | humanizePercentage }} error rate"
+          description: |
+            gRPC error rate {{ $value | humanizePercentage }} exceeds the 14.4× burn rate threshold.
+            At this rate, 2% of the monthly error budget will be consumed in 1 hour.
+
+      # Medium burn alert for gRPC
+      - alert: GRPCSLOMediumBurn
+        expr: |
+          (
+            job:grpc_error_ratio:rate6h > (6 * 0.001)
+            and
+            job:grpc_error_ratio:rate5m > (6 * 0.001)
+          )
+        for: 15m
+        labels:
+          severity: warning
+          slo: grpc_availability
+          team: platform
+        annotations:
+          summary: "gRPC SLO medium burn — {{ $value | humanizePercentage }} error rate"

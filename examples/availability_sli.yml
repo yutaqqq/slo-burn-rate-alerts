@@ -1,0 +1,50 @@
+# Availability SLI Configuration Example
+#
+# SLI: The fraction of valid requests that received a successful response.
+# SLO: 99.9% of requests succeed (measured over a rolling 30-day window).
+# Error budget: 0.1% of requests may fail = 43.8 minutes of total downtime/month.
+#
+# Burn rate math:
+#   If error_rate = E and SLO_target = T, then:
+#   burn_rate = E / (1 - T)
+#
+#   At E=0.001 (0.1%), T=0.999:  burn_rate = 0.001/0.001 = 1.0   (on budget)
+#   At E=0.0144 (1.44%), T=0.999: burn_rate = 0.0144/0.001 = 14.4 (critical)
+#
+# Real incident example:
+#   Normal:   error_rate=0.01%  → burn_rate=0.1  → no alert
+#   Degraded: error_rate=0.5%   → burn_rate=5    → medium alert in ~6h
+#   Incident: error_rate=5%     → burn_rate=50   → CRITICAL alert in ~4 minutes
+#
+#   Threshold-based approach (error_rate > 1%):
+#     Would fire after sustained 1% errors for ~35 minutes of evaluation window.
+#   Burn rate 14.4x approach:
+#     Fires within 4 minutes of incident start (5m short window triggers).
+#     35 minutes → 4 minutes: 8.75× faster detection.
+
+sli:
+  name: http_availability
+  description: "HTTP API availability — fraction of successful responses"
+  service: api-gateway
+
+  good_events:
+    metric: slo_http_requests_total
+    filter: 'status_class="2xx"'
+
+  total_events:
+    metric: slo_http_requests_total
+
+  slo_targets:
+    - target: 0.999   # 99.9% — standard for user-facing APIs
+      window: 30d
+      burn_rate_thresholds:
+        critical: 14.4   # page immediately, 2% budget/hour
+        warning: 6.0     # page (business hours ok), 5% budget/6h
+        info: 3.0        # create ticket, 10% budget/3d
+
+    - target: 0.995   # 99.5% — tighter budget for batch endpoints
+      window: 30d
+
+  error_budget:
+    monthly_minutes: 43.8    # = 30d * 24h * 60m * 0.001
+    quarterly_minutes: 131.4

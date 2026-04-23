@@ -1,0 +1,42 @@
+# Latency SLI Configuration Example
+#
+# SLI: The fraction of requests completing within the latency threshold.
+# SLO: 99.9% of requests complete within 300ms (p999 < 1s).
+# Measured using histogram buckets (requires histogram metrics, not summaries).
+#
+# Why histograms over summaries for SLOs:
+#   Summaries compute quantiles client-side and CANNOT be aggregated across replicas.
+#   Histograms compute quantiles server-side and CAN be aggregated:
+#     histogram_quantile(0.999, sum(rate(duration_bucket[5m])) by (le))
+
+sli:
+  name: http_latency
+  description: "HTTP API latency — fraction of requests under 300ms"
+  service: api-gateway
+
+  good_events:
+    metric: slo_http_request_duration_seconds_bucket
+    filter: 'le="0.3"'
+
+  total_events:
+    metric: slo_http_request_duration_seconds_count
+
+  slo_targets:
+    - target: 0.999
+      window: 30d
+      latency_thresholds:
+        p50_ms: 50
+        p95_ms: 150
+        p99_ms: 300
+        p999_ms: 1000
+
+  promql_example: |
+    # Fraction of requests under 300ms (5m window):
+    sum(rate(slo_http_request_duration_seconds_bucket{le="0.3"}[5m]))
+    /
+    sum(rate(slo_http_request_duration_seconds_count[5m]))
+
+    # p99 latency (requires histogram):
+    histogram_quantile(0.99,
+      sum(rate(slo_http_request_duration_seconds_bucket[5m])) by (le)
+    )
